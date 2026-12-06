@@ -18,6 +18,7 @@ _G.TFA_PANEL_RUNNING = true
 _G.TFA_PANEL_STOP = false
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
@@ -35,6 +36,7 @@ local state = {
     skipAfterThrow = incomingSettings.skipAfterThrow == true,
     lastAction = "Use a config loader to choose modules",
 }
+_G.TFA_PANEL_STATE = state
 
 local function onOff(value) return value and "ON" or "OFF" end
 
@@ -224,8 +226,8 @@ local function peakMeter(now, sequence)
         local holderY, holderHeight = holderPosition.Y, holderSize.Y
         if meter.lastY and math.abs(y - meter.lastY) > 1 then meter.moving = true end
         meter.lastY = y
-        -- The game awards its best rating at 92%+. This taps in the top 3.5%.
-        if meter.moving and holderHeight > 0 and y <= holderY + holderHeight * 0.035 then
+        -- The game awards its best rating at 92%+. This taps in that confirmed zone.
+        if meter.moving and holderHeight > 0 and y <= holderY + holderHeight * 0.075 then
             mouse1click()
             meter.clicked = true
             meter.clickAt = now
@@ -251,9 +253,10 @@ local function teleportToLaunch(now, sequence)
     state.lastAction = "Teleported to launch area"
 end
 
-local nextEquip, nextUpgrade, nextX2 = 0, 0, 0
+local nextEquip, nextUpgrade, nextX2, nextX2Scan = 0, 0, 0, 0
 local function clickPullUpX2(now)
-    if now < nextX2 then return end
+    if now < nextX2 or now < nextX2Scan then return end
+    nextX2Scan = now + 0.05
     local trainingGui = playerGui:FindFirstChild("TrainingGui")
     local templates = trainingGui and trainingGui:FindFirstChild("Templates")
     -- The live x2 is cloned outside Holder; the template is not clickable.
@@ -272,6 +275,18 @@ local function clickPullUpX2(now)
         end
     end
 end
+
+-- The meter must be sampled on rendered frames; a slow loop can miss its 92% window.
+local meterConnection = RunService.RenderStepped:Connect(function()
+    if not state.running or not state.farm then return end
+    local ok, err = pcall(function()
+        peakMeter(tick(), playerGui:FindFirstChild("ThrowSequence"))
+    end)
+    if not ok then
+        state.lastAction = "Meter retry: " .. tostring(err)
+        resetMeter()
+    end
+end)
 
 local nextAdvance = 0
 local function advanceThrow(now, sequence)
@@ -376,7 +391,10 @@ task.spawn(function()
                 state.lastAction = "Upgrades: " .. tostring(standResult or fenceResult)
             end
         end
-        if state.pullUpX2 then clickPullUpX2(now) end
+        if state.pullUpX2 then
+            local ok, err = pcall(clickPullUpX2, now)
+            if not ok then state.lastAction = "x2 retry: " .. tostring(err) end
+        end
         if now - lastPanelRefresh >= 0.15 then
             refreshPanel()
             lastPanelRefresh = now
@@ -385,10 +403,12 @@ task.spawn(function()
     end
     state.running = false
     if inputConnection then inputConnection:Disconnect() end
+    if meterConnection then meterConnection:Disconnect() end
     for _, draw in ipairs(drawings) do draw:Remove() end
     _G.TFA_PANEL_RUNNING = false
     _G.TFA_PANEL_STOP = false
     _G.TFA_PANEL_SET = nil
+    _G.TFA_PANEL_STATE = nil
     print("[TFA] Panel unloaded.")
 end)
 
