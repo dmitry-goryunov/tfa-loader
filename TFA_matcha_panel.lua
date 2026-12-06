@@ -56,7 +56,7 @@ end
 
 local panel = Drawing.new("Square")
 panel.Position = Vector2.new(14, 128)
-panel.Size = Vector2.new(390, 226)
+panel.Size = Vector2.new(420, 226)
 panel.Filled = true
 panel.Color = Color3.fromRGB(20, 23, 34)
 panel.Transparency = 0.12
@@ -66,7 +66,7 @@ table.insert(drawings, panel)
 
 local border = Drawing.new("Square")
 border.Position = Vector2.new(14, 128)
-border.Size = Vector2.new(390, 226)
+border.Size = Vector2.new(420, 226)
 border.Filled = false
 border.Color = Color3.fromRGB(150, 100, 255)
 border.Transparency = 0
@@ -83,12 +83,22 @@ accent.Transparency = 0
 accent.Visible = true
 table.insert(drawings, accent)
 
-local title = makeText(140, 18)
-title.Text = "TFA  /  MATCHA PRO AUTOMATION"
-title.Color = Color3.fromRGB(190, 150, 255)
-local subtitle = makeText(160, 12)
-subtitle.Text = "LIVE MODULE STATUS"
-subtitle.Color = Color3.fromRGB(150, 160, 180)
+local header = Drawing.new("Square")
+header.Position = Vector2.new(20, 132)
+header.Size = Vector2.new(410, 38)
+header.Filled = true
+header.Color = Color3.fromRGB(48, 31, 75)
+header.Transparency = 0.05
+header.ZIndex = 1
+header.Visible = true
+table.insert(drawings, header)
+
+local title = makeText(140, 17)
+title.Text = "TFA  /  AUTOMATION COMMAND CENTER"
+title.Color = Color3.fromRGB(213, 184, 255)
+local subtitle = makeText(158, 11)
+subtitle.Text = "● ENGINE ONLINE   •   INDEPENDENT WORKERS"
+subtitle.Color = Color3.fromRGB(139, 255, 191)
 local row1 = makeText(184)
 local row2 = makeText(208)
 local row3 = makeText(232)
@@ -106,7 +116,7 @@ local buttonRows = {
 for _, button in ipairs(buttonRows) do
     local background = Drawing.new("Square")
     background.Position = Vector2.new(22, button.y)
-    background.Size = Vector2.new(352, 21)
+    background.Size = Vector2.new(382, 21)
     background.Filled = true
     background.Transparency = 0.20
     background.Thickness = 1
@@ -121,11 +131,11 @@ local function refreshPanel()
         draw.Visible = state.panel
     end
     if not state.panel then return end
-    row1.Text = "●  THROW FARM + PEAK METER       " .. onOff(state.farm)
-    row2.Text = "●  EQUIP BEST ANIMALS             " .. onOff(state.equip)
-    row3.Text = "●  STAND + FENCE UPGRADES         " .. onOff(state.upgrades)
-    row4.Text = "●  PULL-UP x2 CLICKER             " .. onOff(state.pullUpX2)
-    row5.Text = "●  AUTO-ADVANCE AFTER THROW       " .. onOff(state.skipAfterThrow)
+    row1.Text = "●  FARM / PEAK METER                 [" .. onOff(state.farm) .. "]"
+    row2.Text = "●  EQUIP BEST ANIMALS                [" .. onOff(state.equip) .. "]"
+    row3.Text = "●  STAND + FENCE UPGRADES            [" .. onOff(state.upgrades) .. "]"
+    row4.Text = "●  LIVE PULL-UP x2 CLAIM             [" .. onOff(state.pullUpX2) .. "]"
+    row5.Text = "●  NEXT-THROW QUEUE                  [" .. onOff(state.skipAfterThrow) .. "]"
     row1.Color = state.farm and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row2.Color = state.equip and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row3.Color = state.upgrades and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
@@ -136,8 +146,8 @@ local function refreshPanel()
             and Color3.fromRGB(35, 85, 64)
             or Color3.fromRGB(70, 35, 45)
     end
-    row6.Text = "CLICK A ROW OR APPLY A CONFIG LOADER"
-    row7.Text = "STATUS  ›  " .. state.lastAction
+    row6.Text = "MATCHA INPUT: CONFIG CONTROL • KEY EVENTS NOT EXPOSED"
+    row7.Text = "LIVE  ›  " .. state.lastAction
 end
 
 local function applySettings(settings)
@@ -157,7 +167,7 @@ local function processPointer()
     local down = ismouse1pressed()
     if down and not mouseWasDown then
         local x, y = mouse.X, mouse.Y
-        if x >= 22 and x <= 374 then
+        if x >= 22 and x <= 404 then
             for _, button in ipairs(buttonRows) do
                 if y >= button.y and y <= button.y + 21 then
                     state[button.field] = not state[button.field]
@@ -266,10 +276,14 @@ local function clickPullUpX2(now)
             and not (templates and obj:IsDescendantOf(templates)) then
             local position, size = obj.AbsolutePosition, obj.AbsoluteSize
             if size.X > 4 and size.Y > 4 then
+                pcall(function() setrobloxinput(true) end)
                 mousemoveabs(math.floor(position.X + size.X * 0.5), math.floor(position.Y + size.Y * 0.5))
-                mouse1click()
-                nextX2 = now + 0.25
-                state.lastAction = "Claimed pull-up x2"
+                mouse1press()
+                task.wait(0.04)
+                mouse1release()
+                nextX2 = now + 0.4
+                state.x2Claims = (state.x2Claims or 0) + 1
+                state.lastAction = "Claimed live pull-up x2 #" .. state.x2Claims
                 return
             end
         end
