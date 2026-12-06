@@ -1,5 +1,5 @@
 -- Throw Food For Animals | Matcha Pro panel
--- F1 farm / F2 equip best / F3 upgrades / F4 pull-up x2 / F5 panel / END unload
+-- Starts all requested automation modules. Run the loader again to unload.
 
 if _G.TFA_PANEL_RUNNING then
     _G.TFA_PANEL_STOP = true
@@ -20,9 +20,9 @@ local starter = workspace:WaitForChild("StarterArea")
 local crossLine = starter:WaitForChild("CrossLine")
 
 local state = {
-    running = true, panel = true, farm = false, equip = false,
-    upgrades = false, pullUpX2 = false,
-    lastAction = "Ready - choose a feature with F1-F4",
+    running = true, panel = true, farm = true, equip = true,
+    upgrades = true, pullUpX2 = true,
+    lastAction = "All automation modules armed",
 }
 
 local function onOff(value) return value and "ON" or "OFF" end
@@ -42,7 +42,7 @@ end
 
 local panel = Drawing.new("Square")
 panel.Position = Vector2.new(14, 128)
-panel.Size = Vector2.new(370, 192)
+panel.Size = Vector2.new(390, 202)
 panel.Filled = true
 panel.Color = Color3.fromRGB(20, 23, 34)
 panel.Transparency = 0.12
@@ -52,7 +52,7 @@ table.insert(drawings, panel)
 
 local border = Drawing.new("Square")
 border.Position = Vector2.new(14, 128)
-border.Size = Vector2.new(370, 192)
+border.Size = Vector2.new(390, 202)
 border.Filled = false
 border.Color = Color3.fromRGB(150, 100, 255)
 border.Transparency = 0
@@ -60,27 +60,43 @@ border.Thickness = 2
 border.Visible = true
 table.insert(drawings, border)
 
+local accent = Drawing.new("Square")
+accent.Position = Vector2.new(14, 128)
+accent.Size = Vector2.new(6, 202)
+accent.Filled = true
+accent.Color = Color3.fromRGB(150, 100, 255)
+accent.Transparency = 0
+accent.Visible = true
+table.insert(drawings, accent)
+
 local title = makeText(140, 18)
-title.Text = "TFA - MATCHA AUTOMATION"
+title.Text = "TFA  /  MATCHA PRO AUTOMATION"
 title.Color = Color3.fromRGB(190, 150, 255)
-local row1 = makeText(170)
-local row2 = makeText(193)
-local row3 = makeText(216)
-local row4 = makeText(239)
-local row5 = makeText(266, 13)
-local row6 = makeText(291, 13)
+local subtitle = makeText(160, 12)
+subtitle.Text = "LIVE MODULE STATUS"
+subtitle.Color = Color3.fromRGB(150, 160, 180)
+local row1 = makeText(184)
+local row2 = makeText(208)
+local row3 = makeText(232)
+local row4 = makeText(256)
+local row5 = makeText(286, 13)
+local row6 = makeText(307, 13)
 
 local function refreshPanel()
     for _, draw in ipairs(drawings) do
         draw.Visible = state.panel
     end
     if not state.panel then return end
-    row1.Text = "[F1] Throw farm + peak meter: " .. onOff(state.farm)
-    row2.Text = "[F2] Equip best animals: " .. onOff(state.equip) .. "  (20 sec)"
-    row3.Text = "[F3] Stand + fence upgrades: " .. onOff(state.upgrades) .. "  (15 sec)"
-    row4.Text = "[F4] Pull-up x2 clicker: " .. onOff(state.pullUpX2)
-    row5.Text = "[F5] Show/hide panel     [END] Unload"
-    row6.Text = "Last: " .. state.lastAction
+    row1.Text = "●  THROW FARM + PEAK METER       " .. onOff(state.farm)
+    row2.Text = "●  EQUIP BEST ANIMALS             " .. onOff(state.equip)
+    row3.Text = "●  STAND + FENCE UPGRADES         " .. onOff(state.upgrades)
+    row4.Text = "●  PULL-UP x2 CLICKER             " .. onOff(state.pullUpX2)
+    row1.Color = state.farm and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
+    row2.Color = state.equip and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
+    row3.Color = state.upgrades and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
+    row4.Color = state.pullUpX2 and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
+    row5.Text = "RUN THE LOADER AGAIN TO STOP ALL MODULES"
+    row6.Text = "STATUS  ›  " .. state.lastAction
 end
 
 local function invoke(name)
