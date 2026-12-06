@@ -1,9 +1,16 @@
 -- Throw Food For Animals | Matcha Pro panel
 -- Starts all requested automation modules. Run the loader again to unload.
 
+local incomingSettings = type(_G.TFA_CONFIG) == "table" and _G.TFA_CONFIG or {}
+
 if _G.TFA_PANEL_RUNNING then
-    _G.TFA_PANEL_STOP = true
-    print("[TFA] Stopping existing panel...")
+    if type(_G.TFA_PANEL_SET) == "function" then
+        _G.TFA_PANEL_SET(incomingSettings)
+        print("[TFA] Settings applied to the active panel.")
+    else
+        _G.TFA_PANEL_STOP = true
+        print("[TFA] Stopping existing panel; run the loader once more to start the update.")
+    end
     return
 end
 
@@ -21,9 +28,12 @@ local starter = workspace:WaitForChild("StarterArea")
 local crossLine = starter:WaitForChild("CrossLine")
 
 local state = {
-    running = true, panel = true, farm = true, equip = false,
-    upgrades = false, pullUpX2 = false,
-    lastAction = "Click a row to toggle its module",
+    running = true, panel = true, farm = incomingSettings.farm ~= false,
+    equip = incomingSettings.equip == true,
+    upgrades = incomingSettings.upgrades == true,
+    pullUpX2 = incomingSettings.pullUpX2 == true,
+    skipAfterThrow = incomingSettings.skipAfterThrow == true,
+    lastAction = "Use a config loader to choose modules",
 }
 
 local function onOff(value) return value and "ON" or "OFF" end
@@ -44,7 +54,7 @@ end
 
 local panel = Drawing.new("Square")
 panel.Position = Vector2.new(14, 128)
-panel.Size = Vector2.new(390, 202)
+panel.Size = Vector2.new(390, 226)
 panel.Filled = true
 panel.Color = Color3.fromRGB(20, 23, 34)
 panel.Transparency = 0.12
@@ -54,7 +64,7 @@ table.insert(drawings, panel)
 
 local border = Drawing.new("Square")
 border.Position = Vector2.new(14, 128)
-border.Size = Vector2.new(390, 202)
+border.Size = Vector2.new(390, 226)
 border.Filled = false
 border.Color = Color3.fromRGB(150, 100, 255)
 border.Transparency = 0
@@ -64,7 +74,7 @@ table.insert(drawings, border)
 
 local accent = Drawing.new("Square")
 accent.Position = Vector2.new(14, 128)
-accent.Size = Vector2.new(6, 202)
+accent.Size = Vector2.new(6, 226)
 accent.Filled = true
 accent.Color = Color3.fromRGB(150, 100, 255)
 accent.Transparency = 0
@@ -81,13 +91,15 @@ local row1 = makeText(184)
 local row2 = makeText(208)
 local row3 = makeText(232)
 local row4 = makeText(256)
-local row5 = makeText(286, 13)
-local row6 = makeText(307, 13)
+local row5 = makeText(280)
+local row6 = makeText(311, 13)
+local row7 = makeText(332, 13)
 local buttonRows = {
     { field = "farm", y = 176 },
     { field = "equip", y = 200 },
     { field = "upgrades", y = 224 },
     { field = "pullUpX2", y = 248 },
+    { field = "skipAfterThrow", y = 272 },
 }
 for _, button in ipairs(buttonRows) do
     local background = Drawing.new("Square")
@@ -111,18 +123,32 @@ local function refreshPanel()
     row2.Text = "●  EQUIP BEST ANIMALS             " .. onOff(state.equip)
     row3.Text = "●  STAND + FENCE UPGRADES         " .. onOff(state.upgrades)
     row4.Text = "●  PULL-UP x2 CLICKER             " .. onOff(state.pullUpX2)
+    row5.Text = "●  AUTO-ADVANCE AFTER THROW       " .. onOff(state.skipAfterThrow)
     row1.Color = state.farm and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row2.Color = state.equip and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row3.Color = state.upgrades and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row4.Color = state.pullUpX2 and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
+    row5.Color = state.skipAfterThrow and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     for _, button in ipairs(buttonRows) do
         button.background.Color = state[button.field]
             and Color3.fromRGB(35, 85, 64)
             or Color3.fromRGB(70, 35, 45)
     end
-    row5.Text = "CLICK A ROW TO TOGGLE  •  RE-RUN LOADER TO STOP"
-    row6.Text = "STATUS  ›  " .. state.lastAction
+    row6.Text = "CLICK A ROW OR APPLY A CONFIG LOADER"
+    row7.Text = "STATUS  ›  " .. state.lastAction
 end
+
+local function applySettings(settings)
+    if type(settings) ~= "table" then return end
+    for _, field in ipairs({ "farm", "equip", "upgrades", "pullUpX2", "skipAfterThrow" }) do
+        if type(settings[field]) == "boolean" then
+            state[field] = settings[field]
+        end
+    end
+    state.lastAction = "Module settings applied"
+    refreshPanel()
+end
+_G.TFA_PANEL_SET = applySettings
 
 local mouseWasDown = false
 local function processPointer()
@@ -153,10 +179,10 @@ local function invoke(name)
     return true, response
 end
 
-local meter = { marker = nil, holder = nil, lastY = nil, moving = false, clicked = false, lastScan = 0 }
+local meter = { marker = nil, holder = nil, lastY = nil, moving = false, clicked = false, clickAt = 0, lastScan = 0 }
 local function resetMeter()
     meter.marker, meter.holder, meter.lastY = nil, nil, nil
-    meter.moving, meter.clicked, meter.lastScan = false, false, 0
+    meter.moving, meter.clicked, meter.clickAt, meter.lastScan = false, false, 0, 0
 end
 
 local function findMeterMarker(sequence)
@@ -198,10 +224,11 @@ local function peakMeter(now, sequence)
         local holderY, holderHeight = holderPosition.Y, holderSize.Y
         if meter.lastY and math.abs(y - meter.lastY) > 1 then meter.moving = true end
         meter.lastY = y
-        -- The game awards its best rating at 92%+. This taps at about 94%+.
-        if meter.moving and holderHeight > 0 and y <= holderY + holderHeight * 0.065 then
+        -- The game awards its best rating at 92%+. This taps in the top 3.5%.
+        if meter.moving and holderHeight > 0 and y <= holderY + holderHeight * 0.035 then
             mouse1click()
             meter.clicked = true
+            meter.clickAt = now
             state.lastAction = "Peak throw tapped"
         end
     end
@@ -228,11 +255,12 @@ local nextEquip, nextUpgrade, nextX2 = 0, 0, 0
 local function clickPullUpX2(now)
     if now < nextX2 then return end
     local trainingGui = playerGui:FindFirstChild("TrainingGui")
-    local holder = trainingGui and trainingGui:FindFirstChild("Holder")
-    local layer = holder and holder:FindFirstChild("TapBonusLayer")
-    if not layer then return end
-    for _, obj in ipairs(layer:GetDescendants()) do
-        if obj.ClassName == "ImageButton" or obj.ClassName == "TextButton" then
+    local templates = trainingGui and trainingGui:FindFirstChild("Templates")
+    -- The live x2 is cloned outside Holder; the template is not clickable.
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        if obj.Name == "TapBonus"
+            and (obj.ClassName == "ImageButton" or obj.ClassName == "TextButton")
+            and not (templates and obj:IsDescendantOf(templates)) then
             local position, size = obj.AbsolutePosition, obj.AbsoluteSize
             if size.X > 4 and size.Y > 4 then
                 mousemoveabs(math.floor(position.X + size.X * 0.5), math.floor(position.Y + size.Y * 0.5))
@@ -242,6 +270,17 @@ local function clickPullUpX2(now)
                 return
             end
         end
+    end
+end
+
+local nextAdvance = 0
+local function advanceThrow(now, sequence)
+    if not state.skipAfterThrow or not sequence or not meter.clicked then return end
+    -- Advance only after the peak tap, so it never steals the meter click.
+    if now >= meter.clickAt + 1.25 and now >= nextAdvance then
+        mouse1click()
+        nextAdvance = now + 0.75
+        state.lastAction = "Advancing post-throw sequence"
     end
 end
 
@@ -312,6 +351,7 @@ task.spawn(function()
             local ok, err = pcall(function()
                 teleportToLaunch(now, sequence)
                 peakMeter(now, sequence)
+                advanceThrow(now, sequence)
             end)
             if not ok then
                 state.lastAction = "Farm retry: " .. tostring(err)
@@ -322,7 +362,7 @@ task.spawn(function()
         end
         if state.equip and now >= nextEquip then
             local ok, result = invoke("Plot_EquipBest")
-            nextEquip = now + 20
+            nextEquip = now + 8
             state.lastAction = ok and "Equip best requested" or ("Equip best: " .. result)
         end
         if state.upgrades and now >= nextUpgrade then
@@ -348,6 +388,7 @@ task.spawn(function()
     for _, draw in ipairs(drawings) do draw:Remove() end
     _G.TFA_PANEL_RUNNING = false
     _G.TFA_PANEL_STOP = false
+    _G.TFA_PANEL_SET = nil
     print("[TFA] Panel unloaded.")
 end)
 
