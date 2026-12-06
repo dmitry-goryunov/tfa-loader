@@ -181,9 +181,14 @@ local function clickPullUpX2(now)
     end
 end
 
-local inputConnection
-inputConnection = UserInputService.InputBegan:Connect(function(input)
-    local key = input.KeyCode
+local lastKeyPress = {}
+local function handleKey(key)
+    local now = tick()
+    if now - (lastKeyPress[key] or 0) < 0.25 then
+        return
+    end
+    lastKeyPress[key] = now
+
     if key == Enum.KeyCode.F1 then
         state.farm = not state.farm
         state.lastAction = "Throw farm " .. onOff(state.farm)
@@ -201,13 +206,34 @@ inputConnection = UserInputService.InputBegan:Connect(function(input)
     elseif key == Enum.KeyCode.End then
         _G.TFA_PANEL_STOP = true
     end
+end
+
+local inputConnection
+inputConnection = UserInputService.InputBegan:Connect(function(input)
+    handleKey(input.KeyCode)
 end)
+
+local hotkeys = {
+    Enum.KeyCode.F1, Enum.KeyCode.F2, Enum.KeyCode.F3,
+    Enum.KeyCode.F4, Enum.KeyCode.F5, Enum.KeyCode.End,
+}
+local heldKeys = {}
+local function pollHotkeys()
+    for _, key in ipairs(hotkeys) do
+        local isDown = UserInputService:IsKeyDown(key)
+        if isDown and not heldKeys[key] then
+            handleKey(key)
+        end
+        heldKeys[key] = isDown
+    end
+end
 
 refreshPanel()
 task.spawn(function()
     local lastPanelRefresh = 0
     while state.running and not _G.TFA_PANEL_STOP do
         local now = tick()
+        pollHotkeys()
         local sequence = playerGui:FindFirstChild("ThrowSequence")
         if state.farm then
             teleportToLaunch(now, sequence)
