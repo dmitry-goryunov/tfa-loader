@@ -146,7 +146,7 @@ local function refreshPanel()
             and Color3.fromRGB(35, 85, 64)
             or Color3.fromRGB(70, 35, 45)
     end
-    row6.Text = "MATCHA INPUT: CONFIG CONTROL • KEY EVENTS NOT EXPOSED"
+    row6.Text = "CONTROL: _G.TFA_TOGGLE(\"farm\")  •  OVERLAY IS STATUS-ONLY"
     row7.Text = "LIVE  ›  " .. state.lastAction
 end
 
@@ -161,6 +161,34 @@ local function applySettings(settings)
     refreshPanel()
 end
 _G.TFA_PANEL_SET = applySettings
+
+-- Matcha's Drawing overlay cannot receive physical clicks, so these are the
+-- reliable one-line controls to run in Matcha's executor console.
+_G.TFA_TOGGLE = function(field)
+    if type(field) ~= "string" or type(state[field]) ~= "boolean" then
+        warn("[TFA] Unknown module: " .. tostring(field))
+        return
+    end
+    state[field] = not state[field]
+    state.lastAction = field .. " " .. onOff(state[field])
+    refreshPanel()
+end
+
+_G.TFA_PRESET = function(name)
+    local presets = {
+        all = { farm = true, equip = true, upgrades = true, pullUpX2 = true, skipAfterThrow = true },
+        farm = { farm = true, equip = false, upgrades = false, pullUpX2 = false, skipAfterThrow = false },
+        off = { farm = false, equip = false, upgrades = false, pullUpX2 = false, skipAfterThrow = false },
+    }
+    local preset = presets[string.lower(tostring(name))]
+    if not preset then
+        warn("[TFA] Presets: all, farm, off")
+        return
+    end
+    applySettings(preset)
+    state.lastAction = "Preset " .. string.lower(tostring(name)) .. " applied"
+    refreshPanel()
+end
 
 local mouseWasDown = false
 local function processPointer()
@@ -461,6 +489,8 @@ task.spawn(function()
     _G.TFA_PANEL_RUNNING = false
     _G.TFA_PANEL_STOP = false
     _G.TFA_PANEL_SET = nil
+    _G.TFA_TOGGLE = nil
+    _G.TFA_PRESET = nil
     _G.TFA_PANEL_STATE = nil
     print("[TFA] Panel unloaded.")
 end)
