@@ -1,0 +1,248 @@
+-- Throw Food For Animals | Matcha Pro panel
+-- F1 farm / F2 equip best / F3 upgrades / F4 pull-up x2 / F5 panel / END unload
+
+if _G.TFA_PANEL_RUNNING then
+    _G.TFA_PANEL_STOP = true
+    print("[TFA] Stopping existing panel...")
+    return
+end
+
+_G.TFA_PANEL_RUNNING = true
+_G.TFA_PANEL_STOP = false
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local starter = workspace:WaitForChild("StarterArea")
+local crossLine = starter:WaitForChild("CrossLine")
+
+local state = {
+    running = true, panel = true, farm = false, equip = false,
+    upgrades = false, pullUpX2 = false,
+    lastAction = "Ready - choose a feature with F1-F4",
+}
+
+local function onOff(value) return value and "ON" or "OFF" end
+
+local drawings = {}
+local function makeText(y, size)
+    local text = Drawing.new("Text")
+    text.Position = Vector2.new(24, y)
+    text.Size = size or 15
+    text.Font = 2
+    text.Outline = true
+    text.Color = Color3.fromRGB(235, 238, 250)
+    text.Visible = true
+    table.insert(drawings, text)
+    return text
+end
+
+local panel = Drawing.new("Square")
+panel.Position = Vector2.new(14, 128)
+panel.Size = Vector2.new(370, 192)
+panel.Filled = true
+panel.Color = Color3.fromRGB(20, 23, 34)
+panel.Transparency = 0.12
+panel.Thickness = 1
+panel.Visible = true
+table.insert(drawings, panel)
+
+local border = Drawing.new("Square")
+border.Position = Vector2.new(14, 128)
+border.Size = Vector2.new(370, 192)
+border.Filled = false
+border.Color = Color3.fromRGB(150, 100, 255)
+border.Transparency = 0
+border.Thickness = 2
+border.Visible = true
+table.insert(drawings, border)
+
+local title = makeText(140, 18)
+title.Text = "TFA - MATCHA AUTOMATION"
+title.Color = Color3.fromRGB(190, 150, 255)
+local row1 = makeText(170)
+local row2 = makeText(193)
+local row3 = makeText(216)
+local row4 = makeText(239)
+local row5 = makeText(266, 13)
+local row6 = makeText(291, 13)
+
+local function refreshPanel()
+    for _, draw in ipairs(drawings) do
+        draw.Visible = state.panel
+    end
+    if not state.panel then return end
+    row1.Text = "[F1] Throw farm + peak meter: " .. onOff(state.farm)
+    row2.Text = "[F2] Equip best animals: " .. onOff(state.equip) .. "  (20 sec)"
+    row3.Text = "[F3] Stand + fence upgrades: " .. onOff(state.upgrades) .. "  (15 sec)"
+    row4.Text = "[F4] Pull-up x2 clicker: " .. onOff(state.pullUpX2)
+    row5.Text = "[F5] Show/hide panel     [END] Unload"
+    row6.Text = "Last: " .. state.lastAction
+end
+
+local function invoke(name)
+    local remote = remotes:FindFirstChild(name)
+    if not remote then return false, "remote missing" end
+    local ok, response = pcall(function() return remote:InvokeServer() end)
+    if not ok then return false, "invoke failed" end
+    if type(response) == "table" and response.Ok == false then
+        return false, tostring(response.Reason or "not available")
+    end
+    return true, response
+end
+
+local meter = { marker = nil, holder = nil, lastY = nil, moving = false, clicked = false, lastScan = 0 }
+local function resetMeter()
+    meter.marker, meter.holder, meter.lastY = nil, nil, nil
+    meter.moving, meter.clicked, meter.lastScan = false, false, 0
+end
+
+local function findMeterMarker(sequence)
+    for _, obj in ipairs(sequence:GetDescendants()) do
+        if obj.ClassName == "Frame" then
+            local hasText = false
+            for _, child in ipairs(obj:GetChildren()) do
+                if child.ClassName == "TextLabel" then
+                    hasText = true
+                    break
+                end
+            end
+            local holder = obj.Parent
+            if hasText and holder and holder.ClassName == "Frame" then
+                local size, holderSize = obj.AbsoluteSize, holder.AbsoluteSize
+                if holderSize.X > 0 and holderSize.Y > 0
+                    and size.X >= holderSize.X * 1.15
+                    and size.Y <= holderSize.Y * 0.18 then
+                    return obj, holder
+                end
+            end
+        end
+    end
+end
+
+local function peakMeter(now, sequence)
+    if not sequence then resetMeter() return end
+    if (not meter.marker or not meter.marker.Parent) and now - meter.lastScan >= 0.12 then
+        meter.lastScan = now
+        meter.marker, meter.holder = findMeterMarker(sequence)
+    end
+    if meter.marker and meter.holder and meter.marker.Parent and not meter.clicked then
+        local y = meter.marker.AbsolutePosition.Y
+        local holderY, holderHeight = meter.holder.AbsolutePosition.Y, meter.holder.AbsoluteSize.Y
+        if meter.lastY and math.abs(y - meter.lastY) > 1 then meter.moving = true end
+        meter.lastY = y
+        -- The game awards its best rating at 92%+. This taps at about 94%+.
+        if meter.moving and holderHeight > 0 and y <= holderY + holderHeight * 0.065 then
+            mouse1click()
+            meter.clicked = true
+            state.lastAction = "Peak throw tapped"
+        end
+    end
+end
+
+local nextTeleport = 0
+local function teleportToLaunch(now, sequence)
+    if sequence or now < nextTeleport then return end
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local pos, size = starter.Position, starter.Size
+    local minZ = pos.Z - size.Z * 0.5 + 0.75
+    local maxZ = pos.Z + size.Z * 0.5 - 0.75
+    local launchZ = math.clamp(crossLine.Position.Z - 1, minZ, maxZ)
+    local launchY = pos.Y + size.Y * 0.5 - 1
+    -- A single throttled move; the game's own controller initiates the throw.
+    root.CFrame = CFrame.new(pos.X, launchY, launchZ)
+    nextTeleport = now + 2.5
+    state.lastAction = "Teleported to launch area"
+end
+
+local nextEquip, nextUpgrade, nextX2 = 0, 0, 0
+local function clickPullUpX2(now)
+    if now < nextX2 then return end
+    local trainingGui = playerGui:FindFirstChild("TrainingGui")
+    local holder = trainingGui and trainingGui:FindFirstChild("Holder")
+    local layer = holder and holder:FindFirstChild("TapBonusLayer")
+    if not layer then return end
+    for _, obj in ipairs(layer:GetDescendants()) do
+        if obj.ClassName == "ImageButton" or obj.ClassName == "TextButton" then
+            local position, size = obj.AbsolutePosition, obj.AbsoluteSize
+            if size.X > 4 and size.Y > 4 then
+                mousemoveabs(math.floor(position.X + size.X * 0.5), math.floor(position.Y + size.Y * 0.5))
+                mouse1click()
+                nextX2 = now + 0.25
+                state.lastAction = "Claimed pull-up x2"
+                return
+            end
+        end
+    end
+end
+
+local inputConnection
+inputConnection = UserInputService.InputBegan:Connect(function(input)
+    local key = input.KeyCode
+    if key == Enum.KeyCode.F1 then
+        state.farm = not state.farm
+        state.lastAction = "Throw farm " .. onOff(state.farm)
+    elseif key == Enum.KeyCode.F2 then
+        state.equip = not state.equip
+        state.lastAction = "Equip best " .. onOff(state.equip)
+    elseif key == Enum.KeyCode.F3 then
+        state.upgrades = not state.upgrades
+        state.lastAction = "Auto upgrades " .. onOff(state.upgrades)
+    elseif key == Enum.KeyCode.F4 then
+        state.pullUpX2 = not state.pullUpX2
+        state.lastAction = "Pull-up x2 " .. onOff(state.pullUpX2)
+    elseif key == Enum.KeyCode.F5 then
+        state.panel = not state.panel
+    elseif key == Enum.KeyCode.End then
+        _G.TFA_PANEL_STOP = true
+    end
+end)
+
+refreshPanel()
+task.spawn(function()
+    local lastPanelRefresh = 0
+    while state.running and not _G.TFA_PANEL_STOP do
+        local now = tick()
+        local sequence = playerGui:FindFirstChild("ThrowSequence")
+        if state.farm then
+            teleportToLaunch(now, sequence)
+            peakMeter(now, sequence)
+        else
+            resetMeter()
+        end
+        if state.equip and now >= nextEquip then
+            local ok, result = invoke("Plot_EquipBest")
+            nextEquip = now + 20
+            state.lastAction = ok and "Equip best requested" or ("Equip best: " .. result)
+        end
+        if state.upgrades and now >= nextUpgrade then
+            local standOK, standResult = invoke("Stand_Upgrade")
+            task.wait(0.2)
+            local fenceOK, fenceResult = invoke("Plot_UpgradeFence")
+            nextUpgrade = now + 15
+            if standOK or fenceOK then
+                state.lastAction = "Upgrade request sent"
+            else
+                state.lastAction = "Upgrades: " .. tostring(standResult or fenceResult)
+            end
+        end
+        if state.pullUpX2 then clickPullUpX2(now) end
+        if now - lastPanelRefresh >= 0.15 then
+            refreshPanel()
+            lastPanelRefresh = now
+        end
+        task.wait(0.035)
+    end
+    state.running = false
+    if inputConnection then inputConnection:Disconnect() end
+    for _, draw in ipairs(drawings) do draw:Remove() end
+    _G.TFA_PANEL_RUNNING = false
+    _G.TFA_PANEL_STOP = false
+    print("[TFA] Panel unloaded.")
+end)
+
