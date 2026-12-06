@@ -172,7 +172,8 @@ local function findMeterMarker(sequence)
             local holder = obj.Parent
             if hasText and holder and holder.ClassName == "Frame" then
                 local size, holderSize = obj.AbsoluteSize, holder.AbsoluteSize
-                if holderSize.X > 0 and holderSize.Y > 0
+                if size and holderSize
+                    and holderSize.X > 0 and holderSize.Y > 0
                     and size.X >= holderSize.X * 1.15
                     and size.Y <= holderSize.Y * 0.18 then
                     return obj, holder
@@ -189,8 +190,12 @@ local function peakMeter(now, sequence)
         meter.marker, meter.holder = findMeterMarker(sequence)
     end
     if meter.marker and meter.holder and meter.marker.Parent and not meter.clicked then
-        local y = meter.marker.AbsolutePosition.Y
-        local holderY, holderHeight = meter.holder.AbsolutePosition.Y, meter.holder.AbsoluteSize.Y
+        local markerPosition = meter.marker.AbsolutePosition
+        local holderPosition = meter.holder.AbsolutePosition
+        local holderSize = meter.holder.AbsoluteSize
+        if not (markerPosition and holderPosition and holderSize) then return end
+        local y = markerPosition.Y
+        local holderY, holderHeight = holderPosition.Y, holderSize.Y
         if meter.lastY and math.abs(y - meter.lastY) > 1 then meter.moving = true end
         meter.lastY = y
         -- The game awards its best rating at 92%+. This taps at about 94%+.
