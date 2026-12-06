@@ -294,7 +294,18 @@ local function teleportToLaunch(now, sequence)
 end
 
 local nextEquip, nextUpgrade, nextX2, nextX2Scan = 0, 0, 0, 0
+local x2Press = nil
 local function clickPullUpX2(now)
+    if x2Press then
+        if now >= x2Press.releaseAt then
+            mouse1release()
+            x2Press = nil
+            nextX2 = now + 0.4
+            state.x2Claims = (state.x2Claims or 0) + 1
+            state.lastAction = "Claimed live pull-up x2 #" .. state.x2Claims
+        end
+        return
+    end
     if now < nextX2 or now < nextX2Scan then return end
     nextX2Scan = now + 0.05
     local trainingGui = playerGui:FindFirstChild("TrainingGui")
@@ -309,11 +320,8 @@ local function clickPullUpX2(now)
                 pcall(function() setrobloxinput(true) end)
                 mousemoveabs(math.floor(position.X + size.X * 0.5), math.floor(position.Y + size.Y * 0.5))
                 mouse1press()
-                task.wait(0.04)
-                mouse1release()
-                nextX2 = now + 0.4
-                state.x2Claims = (state.x2Claims or 0) + 1
-                state.lastAction = "Claimed live pull-up x2 #" .. state.x2Claims
+                x2Press = { releaseAt = now + 0.04 }
+                state.lastAction = "Claiming live pull-up x2"
                 return
             end
         end
@@ -342,65 +350,6 @@ local function advanceThrow(now, sequence)
         state.lastAction = "Advancing post-throw sequence"
     end
 end
-
--- Keep each gameplay action independent. A slow server response from one
--- module must never freeze farming, meter timing, or the x2 clicker.
-task.spawn(function()
-    while state.running and not _G.TFA_PANEL_STOP do
-        local now = tick()
-        state.farmWorkerAt = now
-        if state.farm then
-            local ok, err = pcall(function()
-                local sequence = playerGui:FindFirstChild("ThrowSequence")
-                teleportToLaunch(now, sequence)
-                advanceThrow(now, sequence)
-            end)
-            if not ok then state.lastAction = "Farm worker retry: " .. tostring(err) end
-        end
-        task.wait(0.2)
-    end
-end)
-
-task.spawn(function()
-    while state.running and not _G.TFA_PANEL_STOP do
-        local now = tick()
-        state.x2WorkerAt = now
-        if state.pullUpX2 then
-            local ok, err = pcall(clickPullUpX2, now)
-            if not ok then state.lastAction = "x2 worker retry: " .. tostring(err) end
-        end
-        task.wait(0.05)
-    end
-end)
-
-task.spawn(function()
-    while state.running and not _G.TFA_PANEL_STOP do
-        local now = tick()
-        state.equipWorkerAt = now
-        if state.equip and now >= nextEquip then
-            local ok, result = invoke("Plot_EquipBest")
-            nextEquip = now + 8
-            state.lastAction = ok and "Equip best confirmed" or ("Equip best: " .. result)
-        end
-        task.wait(0.4)
-    end
-end)
-
-task.spawn(function()
-    while state.running and not _G.TFA_PANEL_STOP do
-        local now = tick()
-        state.upgradeWorkerAt = now
-        if state.upgrades and now >= nextUpgrade then
-            local standOK, standResult = invoke("Stand_Upgrade")
-            task.wait(0.2)
-            local fenceOK, fenceResult = invoke("Plot_UpgradeFence")
-            nextUpgrade = now + 15
-            state.lastAction = (standOK or fenceOK) and "Upgrade request sent"
-                or ("Upgrades: " .. tostring(standResult or fenceResult))
-        end
-        task.wait(0.4)
-    end
-end)
 
 -- Matcha exposes InputBegan.KeyCode as a numeric enum value, not an EnumItem.
 local KEY = {
@@ -459,34 +408,18 @@ local function pollHotkeys()
 end
 
 refreshPanel()
-task.spawn(function()
-    local lastPanelRefresh = 0
-    while state.running and not _G.TFA_PANEL_STOP do
-        local now = tick()
-        processPointer()
-        local sequence = playerGui:FindFirstChild("ThrowSequence")
-        if state.farm then
-            local ok, err = pcall(function()
-                teleportToLaunch(now, sequence)
-                peakMeter(now, sequence)
-                advanceThrow(now, sequence)
-            end)
-            if not ok then
-                state.lastAction = "Farm retry: " .. tostring(err)
-                resetMeter()
-            end
-        else
-            resetMeter()
-        end
-        if now - lastPanelRefresh >= 0.15 then
-            refreshPanel()
-            lastPanelRefresh = now
-        end
-        task.wait(0.035)
-    end
+
+-- A persistent event connection is used instead of spawned loops: Matcha can
+-- terminate long-lived task threads, while Heartbeat remains attached to Roblox.
+local heartbeatConnection
+local lastFarmTick, lastX2Tick, lastPanelRefresh = 0, 0, 0
+local equipBusy, upgradeBusy = false, false
+local function unloadPanel()
     state.running = false
+    if x2Press then mouse1release() end
     if inputConnection then inputConnection:Disconnect() end
     if meterConnection then meterConnection:Disconnect() end
+    if heartbeatConnection then heartbeatConnection:Disconnect() end
     for _, draw in ipairs(drawings) do draw:Remove() end
     if _G.TFA_PANEL_GENERATION == sessionId then
         _G.TFA_PANEL_RUNNING = false
@@ -497,5 +430,58 @@ task.spawn(function()
         _G.TFA_PANEL_STATE = nil
     end
     print("[TFA] Panel unloaded.")
+end
+
+heartbeatConnection = RunService.Heartbeat:Connect(function()
+    if not state.running or _G.TFA_PANEL_STOP then
+        unloadPanel()
+        return
+    end
+    local now = tick()
+    state.heartbeatAt = now
+    processPointer()
+
+    if state.farm and now - lastFarmTick >= 0.2 then
+        lastFarmTick = now
+        state.farmWorkerAt = now
+        local ok, err = pcall(function()
+            teleportToLaunch(now, playerGui:FindFirstChild("ThrowSequence"))
+        end)
+        if not ok then state.lastAction = "Farm retry: " .. tostring(err) end
+    end
+
+    if state.pullUpX2 and now - lastX2Tick >= 0.04 then
+        lastX2Tick = now
+        state.x2WorkerAt = now
+        local ok, err = pcall(clickPullUpX2, now)
+        if not ok then state.lastAction = "x2 retry: " .. tostring(err) end
+    end
+
+    if state.equip and not equipBusy and now >= nextEquip then
+        equipBusy = true
+        nextEquip = now + 8
+        task.spawn(function()
+            local ok, result = invoke("Plot_EquipBest")
+            state.lastAction = ok and "Equip best confirmed" or ("Equip best: " .. result)
+            equipBusy = false
+        end)
+    end
+
+    if state.upgrades and not upgradeBusy and now >= nextUpgrade then
+        upgradeBusy = true
+        nextUpgrade = now + 15
+        task.spawn(function()
+            local standOK, standResult = invoke("Stand_Upgrade")
+            local fenceOK, fenceResult = invoke("Plot_UpgradeFence")
+            state.lastAction = (standOK or fenceOK) and "Upgrade request sent"
+                or ("Upgrades: " .. tostring(standResult or fenceResult))
+            upgradeBusy = false
+        end)
+    end
+
+    if now - lastPanelRefresh >= 0.15 then
+        refreshPanel()
+        lastPanelRefresh = now
+    end
 end)
 
