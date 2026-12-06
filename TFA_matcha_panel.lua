@@ -258,7 +258,6 @@ task.spawn(function()
     local lastPanelRefresh = 0
     while state.running and not _G.TFA_PANEL_STOP do
         local now = tick()
-        pollHotkeys()
         local sequence = playerGui:FindFirstChild("ThrowSequence")
         if state.farm then
             teleportToLaunch(now, sequence)
