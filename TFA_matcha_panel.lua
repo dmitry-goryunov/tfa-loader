@@ -181,6 +181,16 @@ local function clickPullUpX2(now)
     end
 end
 
+-- Matcha exposes InputBegan.KeyCode as a numeric enum value, not an EnumItem.
+local KEY = {
+    F1 = Enum.KeyCode.F1.Value,
+    F2 = Enum.KeyCode.F2.Value,
+    F3 = Enum.KeyCode.F3.Value,
+    F4 = Enum.KeyCode.F4.Value,
+    F5 = Enum.KeyCode.F5.Value,
+    End = Enum.KeyCode.End.Value,
+}
+
 local lastKeyPress = {}
 local function handleKey(key)
     local now = tick()
@@ -189,21 +199,21 @@ local function handleKey(key)
     end
     lastKeyPress[key] = now
 
-    if key == Enum.KeyCode.F1 then
+    if key == KEY.F1 then
         state.farm = not state.farm
         state.lastAction = "Throw farm " .. onOff(state.farm)
-    elseif key == Enum.KeyCode.F2 then
+    elseif key == KEY.F2 then
         state.equip = not state.equip
         state.lastAction = "Equip best " .. onOff(state.equip)
-    elseif key == Enum.KeyCode.F3 then
+    elseif key == KEY.F3 then
         state.upgrades = not state.upgrades
         state.lastAction = "Auto upgrades " .. onOff(state.upgrades)
-    elseif key == Enum.KeyCode.F4 then
+    elseif key == KEY.F4 then
         state.pullUpX2 = not state.pullUpX2
         state.lastAction = "Pull-up x2 " .. onOff(state.pullUpX2)
-    elseif key == Enum.KeyCode.F5 then
+    elseif key == KEY.F5 then
         state.panel = not state.panel
-    elseif key == Enum.KeyCode.End then
+    elseif key == KEY.End then
         _G.TFA_PANEL_STOP = true
     end
 end
@@ -214,8 +224,7 @@ inputConnection = UserInputService.InputBegan:Connect(function(input)
 end)
 
 local hotkeys = {
-    Enum.KeyCode.F1, Enum.KeyCode.F2, Enum.KeyCode.F3,
-    Enum.KeyCode.F4, Enum.KeyCode.F5, Enum.KeyCode.End,
+    KEY.F1, KEY.F2, KEY.F3, KEY.F4, KEY.F5, KEY.End,
 }
 local heldKeys = {}
 local function pollHotkeys()
