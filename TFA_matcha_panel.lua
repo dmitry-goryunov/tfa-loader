@@ -299,6 +299,65 @@ local function advanceThrow(now, sequence)
     end
 end
 
+-- Keep each gameplay action independent. A slow server response from one
+-- module must never freeze farming, meter timing, or the x2 clicker.
+task.spawn(function()
+    while state.running and not _G.TFA_PANEL_STOP do
+        local now = tick()
+        state.farmWorkerAt = now
+        if state.farm then
+            local ok, err = pcall(function()
+                local sequence = playerGui:FindFirstChild("ThrowSequence")
+                teleportToLaunch(now, sequence)
+                advanceThrow(now, sequence)
+            end)
+            if not ok then state.lastAction = "Farm worker retry: " .. tostring(err) end
+        end
+        task.wait(0.2)
+    end
+end)
+
+task.spawn(function()
+    while state.running and not _G.TFA_PANEL_STOP do
+        local now = tick()
+        state.x2WorkerAt = now
+        if state.pullUpX2 then
+            local ok, err = pcall(clickPullUpX2, now)
+            if not ok then state.lastAction = "x2 worker retry: " .. tostring(err) end
+        end
+        task.wait(0.05)
+    end
+end)
+
+task.spawn(function()
+    while state.running and not _G.TFA_PANEL_STOP do
+        local now = tick()
+        state.equipWorkerAt = now
+        if state.equip and now >= nextEquip then
+            local ok, result = invoke("Plot_EquipBest")
+            nextEquip = now + 8
+            state.lastAction = ok and "Equip best confirmed" or ("Equip best: " .. result)
+        end
+        task.wait(0.4)
+    end
+end)
+
+task.spawn(function()
+    while state.running and not _G.TFA_PANEL_STOP do
+        local now = tick()
+        state.upgradeWorkerAt = now
+        if state.upgrades and now >= nextUpgrade then
+            local standOK, standResult = invoke("Stand_Upgrade")
+            task.wait(0.2)
+            local fenceOK, fenceResult = invoke("Plot_UpgradeFence")
+            nextUpgrade = now + 15
+            state.lastAction = (standOK or fenceOK) and "Upgrade request sent"
+                or ("Upgrades: " .. tostring(standResult or fenceResult))
+        end
+        task.wait(0.4)
+    end
+end)
+
 -- Matcha exposes InputBegan.KeyCode as a numeric enum value, not an EnumItem.
 local KEY = {
     F1 = Enum.KeyCode.F1.Value,
@@ -374,26 +433,6 @@ task.spawn(function()
             end
         else
             resetMeter()
-        end
-        if state.equip and now >= nextEquip then
-            local ok, result = invoke("Plot_EquipBest")
-            nextEquip = now + 8
-            state.lastAction = ok and "Equip best requested" or ("Equip best: " .. result)
-        end
-        if state.upgrades and now >= nextUpgrade then
-            local standOK, standResult = invoke("Stand_Upgrade")
-            task.wait(0.2)
-            local fenceOK, fenceResult = invoke("Plot_UpgradeFence")
-            nextUpgrade = now + 15
-            if standOK or fenceOK then
-                state.lastAction = "Upgrade request sent"
-            else
-                state.lastAction = "Upgrades: " .. tostring(standResult or fenceResult)
-            end
-        end
-        if state.pullUpX2 then
-            local ok, err = pcall(clickPullUpX2, now)
-            if not ok then state.lastAction = "x2 retry: " .. tostring(err) end
         end
         if now - lastPanelRefresh >= 0.15 then
             refreshPanel()
