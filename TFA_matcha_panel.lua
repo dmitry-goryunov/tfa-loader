@@ -16,6 +16,8 @@ end
 
 _G.TFA_PANEL_RUNNING = true
 _G.TFA_PANEL_STOP = false
+local sessionId = (tonumber(_G.TFA_PANEL_GENERATION) or 0) + 1
+_G.TFA_PANEL_GENERATION = sessionId
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -486,12 +488,14 @@ task.spawn(function()
     if inputConnection then inputConnection:Disconnect() end
     if meterConnection then meterConnection:Disconnect() end
     for _, draw in ipairs(drawings) do draw:Remove() end
-    _G.TFA_PANEL_RUNNING = false
-    _G.TFA_PANEL_STOP = false
-    _G.TFA_PANEL_SET = nil
-    _G.TFA_TOGGLE = nil
-    _G.TFA_PRESET = nil
-    _G.TFA_PANEL_STATE = nil
+    if _G.TFA_PANEL_GENERATION == sessionId then
+        _G.TFA_PANEL_RUNNING = false
+        _G.TFA_PANEL_STOP = false
+        _G.TFA_PANEL_SET = nil
+        _G.TFA_TOGGLE = nil
+        _G.TFA_PRESET = nil
+        _G.TFA_PANEL_STATE = nil
+    end
     print("[TFA] Panel unloaded.")
 end)
 
