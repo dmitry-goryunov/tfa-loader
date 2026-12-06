@@ -15,14 +15,15 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+local mouse = player:GetMouse()
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local starter = workspace:WaitForChild("StarterArea")
 local crossLine = starter:WaitForChild("CrossLine")
 
 local state = {
-    running = true, panel = true, farm = true, equip = true,
-    upgrades = true, pullUpX2 = true,
-    lastAction = "All automation modules armed",
+    running = true, panel = true, farm = true, equip = false,
+    upgrades = false, pullUpX2 = false,
+    lastAction = "Click a row to toggle its module",
 }
 
 local function onOff(value) return value and "ON" or "OFF" end
@@ -34,6 +35,7 @@ local function makeText(y, size)
     text.Size = size or 15
     text.Font = 2
     text.Outline = true
+    text.ZIndex = 3
     text.Color = Color3.fromRGB(235, 238, 250)
     text.Visible = true
     table.insert(drawings, text)
@@ -81,6 +83,24 @@ local row3 = makeText(232)
 local row4 = makeText(256)
 local row5 = makeText(286, 13)
 local row6 = makeText(307, 13)
+local buttonRows = {
+    { field = "farm", y = 176 },
+    { field = "equip", y = 200 },
+    { field = "upgrades", y = 224 },
+    { field = "pullUpX2", y = 248 },
+}
+for _, button in ipairs(buttonRows) do
+    local background = Drawing.new("Square")
+    background.Position = Vector2.new(22, button.y)
+    background.Size = Vector2.new(352, 21)
+    background.Filled = true
+    background.Transparency = 0.20
+    background.Thickness = 1
+    background.ZIndex = 1
+    background.Visible = true
+    button.background = background
+    table.insert(drawings, background)
+end
 
 local function refreshPanel()
     for _, draw in ipairs(drawings) do
@@ -95,8 +115,31 @@ local function refreshPanel()
     row2.Color = state.equip and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row3.Color = state.upgrades and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
     row4.Color = state.pullUpX2 and Color3.fromRGB(120, 255, 170) or Color3.fromRGB(255, 130, 130)
-    row5.Text = "RUN THE LOADER AGAIN TO STOP ALL MODULES"
+    for _, button in ipairs(buttonRows) do
+        button.background.Color = state[button.field]
+            and Color3.fromRGB(35, 85, 64)
+            or Color3.fromRGB(70, 35, 45)
+    end
+    row5.Text = "CLICK A ROW TO TOGGLE  •  RE-RUN LOADER TO STOP"
     row6.Text = "STATUS  ›  " .. state.lastAction
+end
+
+local mouseWasDown = false
+local function processPointer()
+    local down = ismouse1pressed()
+    if down and not mouseWasDown then
+        local x, y = mouse.X, mouse.Y
+        if x >= 22 and x <= 374 then
+            for _, button in ipairs(buttonRows) do
+                if y >= button.y and y <= button.y + 21 then
+                    state[button.field] = not state[button.field]
+                    state.lastAction = button.field .. " " .. onOff(state[button.field])
+                    break
+                end
+            end
+        end
+    end
+    mouseWasDown = down
 end
 
 local function invoke(name)
@@ -258,10 +301,17 @@ task.spawn(function()
     local lastPanelRefresh = 0
     while state.running and not _G.TFA_PANEL_STOP do
         local now = tick()
+        processPointer()
         local sequence = playerGui:FindFirstChild("ThrowSequence")
         if state.farm then
-            teleportToLaunch(now, sequence)
-            peakMeter(now, sequence)
+            local ok, err = pcall(function()
+                teleportToLaunch(now, sequence)
+                peakMeter(now, sequence)
+            end)
+            if not ok then
+                state.lastAction = "Farm retry: " .. tostring(err)
+                resetMeter()
+            end
         else
             resetMeter()
         end
